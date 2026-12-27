@@ -12,5 +12,5 @@ window.ELSA_CONFIG = {
   USE_SUPABASE_STORAGE: true,
   STORAGE_BUCKET: 'elsa-assets',
   // 如果没有配置 Supabase，默认显示提示，也可点击“本地离线预览”直接体验
-  ALLOW_LOCAL_PREVIEW: true
+  ALLOW_LOCAL_PREVIEW: false
 };
