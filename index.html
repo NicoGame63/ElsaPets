@@ -255,6 +255,18 @@ h2,h3{margin:.4em 0}
   h1{font-size:1.5rem}
   #grid{padding:12px;gap:14px}
 }
+
+/* ===== 全量图片预加载等待页 ===== */
+#loader{position:fixed;inset:0;z-index:110;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:linear-gradient(155deg,#cdeeff 0%,#e5fbe9 52%,#fff3d1 100%);text-align:center}
+#loader.on{display:flex}
+#loader .lcard{background:#ffffffee;border-radius:30px;padding:30px 28px;max-width:400px;width:100%;box-shadow:0 18px 48px #2641661f;border:3px solid #fff}
+#loader img.llogo{width:76px;height:76px;border-radius:20px;margin-bottom:10px;animation:bob 1.8s ease-in-out infinite;box-shadow:0 8px 20px #2a46681f}
+#loader h3{margin:4px 0 6px;font-size:1.45rem;color:#35405a}
+#loader .lbar{height:16px;background:#e8edf5;border-radius:999px;overflow:hidden;margin:14px 0 8px;border:1.5px solid #dce5f2}
+#loader .lbar b{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffd36b,#ff8a5c,#ff6b9d);border-radius:999px;transition:width .2s ease-out}
+#loader .ltxt{font-size:.95rem;color:#5a6885;margin-bottom:4px}
+#loader .lskip{margin-top:12px;display:none}
+#loader .lskip.show{display:inline-flex}
 </style>
 </head>
 <body>
@@ -266,6 +278,17 @@ h2,h3{margin:.4em 0}
   <div class="evo-stage" id="evos"></div>
 </div>
 <div id="auth"></div>
+<div id="loader">
+  <div class="lcard">
+    <img class="llogo" src="assets/logo.svg" alt="Elsa 萌宠班" onerror="this.style.display='none'">
+    <h3>正在加载萌宠素材…</h3>
+    <div class="lbar"><b id="lbarFill"></b></div>
+    <div class="ltxt" id="ltxt">准备中 0%</div>
+    <small style="color:#7d8aa6">首次加载完成后，孵化与升级将零延迟秒开 ✨</small>
+    <div><button type="button" class="x sm lskip" id="lskip">跳过等待，先进入</button></div>
+  </div>
+</div>
+
 <div id="t"></div>
 <input type="file" id="fi" accept=".json,application/json" hidden>
 <input type="file" id="fq" accept=".csv,.txt,text/csv" hidden>
@@ -284,21 +307,82 @@ const STORAGE_BASE = (SB_CONFIGURED && CFG.USE_SUPABASE_STORAGE)
 const IMG_DIR = STORAGE_BASE ? `${STORAGE_BASE}pets/` : 'pets/';
 const LOGO_URL = STORAGE_BASE ? `${STORAGE_BASE}assets/logo.svg` : 'assets/logo.svg';
 
-/* ===== 后台预加载全部宠物图片（打开登录页即开始缓存） ===== */
+/* ===== 全量图片预加载（下载 + 解码，全部完成后再进入主界面） ===== */
 const IMG_CACHE = new Set();
-let preloaded = false;
+let preloadPromise = null;
+let preloadStats = {done: 0, total: 0, finished: false};
+const preloadListeners = new Set();
+function notifyPreload(){
+  const pct = preloadStats.total ? Math.round(preloadStats.done / preloadStats.total * 100) : 100;
+  const fill = $('#lbarFill'), txt = $('#ltxt');
+  if(fill) fill.style.width = pct + '%';
+  if(txt) txt.textContent = `已加载 ${preloadStats.done} / ${preloadStats.total}（${pct}%）`;
+  preloadListeners.forEach(fn=>fn(preloadStats));
+}
 function preloadAllImages(){
-  if(preloaded || !IMG_DIR) return;
-  preloaded = true;
-  if(LOGO_URL){ const lg = new Image(); lg.src = LOGO_URL; }
-  PETS.forEach(p=>{
-    for(let n=1;n<=6;n++){
-      const url = `${IMG_DIR}${p.k}_${n}.png`;
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = ()=>IMG_CACHE.add(url);
-      img.src = url;
-    }
+  if(preloadPromise) return preloadPromise;
+  const urls = [];
+  if(LOGO_URL) urls.push(LOGO_URL);
+  if(IMG_DIR){
+    PETS.forEach(p=>{
+      for(let n=1;n<=6;n++) urls.push(`${IMG_DIR}${p.k}_${n}.png`);
+    });
+  }
+  preloadStats = {done: 0, total: urls.length, finished: false};
+  if(!urls.length){
+    preloadStats.finished = true;
+    preloadPromise = Promise.resolve();
+    return preloadPromise;
+  }
+  const logoEl = $('#loader img.llogo');
+  if(logoEl && LOGO_URL) logoEl.src = LOGO_URL;
+  notifyPreload();
+  const tasks = urls.map(url => new Promise(resolve => {
+    const img = new Image();
+    img.decoding = 'async';
+    let settled = false;
+    const finish = ok => {
+      if(settled) return;
+      settled = true;
+      if(ok) IMG_CACHE.add(url);
+      preloadStats.done++;
+      notifyPreload();
+      resolve();
+    };
+    img.onload = () => {
+      if(img.decode){
+        img.decode().then(()=>finish(true)).catch(()=>finish(true));
+      }else{
+        finish(true);
+      }
+    };
+    img.onerror = () => finish(false);
+    img.src = url;
+  }));
+  preloadPromise = Promise.all(tasks).then(()=>{
+    preloadStats.finished = true;
+    notifyPreload();
+  });
+  return preloadPromise;
+}
+function waitForImagesBeforeEnter(){
+  if(preloadStats.finished) return Promise.resolve();
+  const loader = $('#loader'), skipBtn = $('#lskip');
+  loader.classList.add('on');
+  skipBtn.classList.remove('show');
+  notifyPreload();
+  const showSkipTimer = setTimeout(()=>skipBtn.classList.add('show'), 6000);
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => {
+      if(done) return;
+      done = true;
+      clearTimeout(showSkipTimer);
+      loader.classList.remove('on');
+      resolve();
+    };
+    skipBtn.onclick = finish;
+    preloadAllImages().then(finish);
   });
 }
 
@@ -1213,6 +1297,7 @@ async function enterCloudApp(){
     console.warn('Load cloud state failed:',e);
     setSyncState('err');
   }
+  await waitForImagesBeforeEnter();
   subscribePetState(AUTH.user.id);
   render();
 }
