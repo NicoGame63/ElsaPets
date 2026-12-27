@@ -1023,11 +1023,11 @@ $('#fq').addEventListener('change',e=>readFile(e,txt=>{try{impQ(txt)}catch(x){to
 async function usernameToEmail(raw){
   const clean=String(raw||'').trim().toLowerCase();
   if(/^[a-z0-9._-]+$/.test(clean)&&clean.length>=2){
-    return `${clean}@elsapets.app`;
+    return `elsapet.${clean}@gmail.com`;
   }
   const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(clean));
   const hex=Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24);
-  return `u_${hex}@elsapets.app`;
+  return `elsapet.u_${hex}@gmail.com`;
 }
 function validUsername(u){
   const t=String(u||'').trim();
