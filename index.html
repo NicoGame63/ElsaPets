@@ -993,7 +993,6 @@ function act(a,id){switch(a){
  case'demoLegend':{closem();sound('legend');playEvoOverlay({kind:'up',s:{name:'演示学生',pet:'月影',sp:4,h:1},fromStage:4,toStage:5});break}
  case'logout':handleLogout();break;
  case'authTab':AUTH.tab=id;renderAuth();break;
- case'localDemo':AUTH.localMode=true;AUTH.mode='ready';loadLocal();setSyncState('local');$('#auth').classList.remove('on');render();break;
  case'checkUser':doCheckUsername();break;
  case'refreshApprove':checkProfileAndEnter();break;
 }}
@@ -1084,7 +1083,6 @@ function renderAuth(errMsg,infoMsg){
         ${isReg?'注册并申请权限':'立即登录'}
       </button>
     </form>
-    ${CFG.ALLOW_LOCAL_PREVIEW!==false?`<button type="button" class="x sm" data-a="localDemo" style="width:100%;margin-top:12px">💻 先本地离线体验（不同步云端）</button>`:''}
   </div>`;
   box.classList.add('on');
   const form=$('#authForm');
