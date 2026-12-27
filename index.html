@@ -284,6 +284,24 @@ const STORAGE_BASE = (SB_CONFIGURED && CFG.USE_SUPABASE_STORAGE)
 const IMG_DIR = STORAGE_BASE ? `${STORAGE_BASE}pets/` : 'pets/';
 const LOGO_URL = STORAGE_BASE ? `${STORAGE_BASE}assets/logo.svg` : 'assets/logo.svg';
 
+/* ===== 后台预加载全部宠物图片（打开登录页即开始缓存） ===== */
+const IMG_CACHE = new Set();
+let preloaded = false;
+function preloadAllImages(){
+  if(preloaded || !IMG_DIR) return;
+  preloaded = true;
+  if(LOGO_URL){ const lg = new Image(); lg.src = LOGO_URL; }
+  PETS.forEach(p=>{
+    for(let n=1;n<=6;n++){
+      const url = `${IMG_DIR}${p.k}_${n}.png`;
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = ()=>IMG_CACHE.add(url);
+      img.src = url;
+    }
+  });
+}
+
 const FORMS=['宠物蛋','幼崽','少年','青年','成年','传说形态'],MOOD=['精神满满','有点虚弱','生病了','哭泣中'];
 const PETS=[
  {k:'axolotl',n:'六角恐龙',e:['🐟','🦎','🦎','🐊','🐲']},
@@ -707,7 +725,14 @@ function feed(s,t){
 }
 
 /* ===== 渲染 ===== */
-const wrap=(fb,key,n)=>IMG_DIR?`<span>${fb}</span><img src="${IMG_DIR}${key}_${n}.png" alt="" style="display:none" onload="this.style.display='';this.previousSibling.style.display='none'">`:fb;
+const wrap=(fb,key,n)=>{
+  if(!IMG_DIR) return fb;
+  const url=`${IMG_DIR}${key}_${n}.png`;
+  if(IMG_CACHE.has(url)){
+    return `<img src="${url}" alt="" decoding="async" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">`;
+  }
+  return `<span>${fb}</span><img src="${url}" alt="" decoding="async" style="display:none" onload="IMG_CACHE.add(this.src);this.style.display='';this.previousSibling.style.display='none'">`;
+};
 function weatherLayer(m){
   if(m===1)return `<div class="wx-layer"><span class="sweat-drop">💧</span></div>`;
   if(m===2)return `<div class="wx-layer"><span class="dizzy">💫</span><span class="fever-ic">🌡️</span></div>`;
@@ -1220,6 +1245,7 @@ async function handleLogout(){
   renderAuth();
 }
 async function initApp(){
+  preloadAllImages();
   if(SB_CONFIGURED && window.supabase){
     sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{
       auth:{persistSession:true,autoRefreshToken:true}
