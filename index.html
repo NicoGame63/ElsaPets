@@ -1131,7 +1131,7 @@ async function handleAuthSubmit(e){
   }else{
     const email=await usernameToEmail(u);
     const {data,error}=await sb.auth.signInWithPassword({email,password:pw});
-    if(error)return renderAuth('用户名或密码错误');
+    if(error)return renderAuth('登录失败：'+error.message);
     AUTH.user=data.user;
     await checkProfileAndEnter();
   }
